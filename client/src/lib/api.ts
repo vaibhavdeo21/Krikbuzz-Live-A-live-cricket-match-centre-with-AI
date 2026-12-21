@@ -1,4 +1,13 @@
-import type { ApiErrorResponse, AuthResponse, AuthUser, LoginInput, SignupInput } from '@krikbuzz/shared';
+import type {
+  ApiErrorResponse,
+  AuthResponse,
+  AuthUser,
+  BallsResponse,
+  LoginInput,
+  MatchDetail,
+  MatchSummary,
+  SignupInput,
+} from '@krikbuzz/shared';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -60,4 +69,11 @@ export const authApi = {
     request<{ status: string; service: string; timestamp: string; database: string }>(
       '/api/health'
     ),
+};
+
+export const matchApi = {
+  list: () => request<{ matches: MatchSummary[] }>('/api/matches'),
+  getById: (id: string) => request<{ match: MatchDetail }>(`/api/matches/${encodeURIComponent(id)}`),
+  getBalls: (id: string, since = 0) =>
+    request<BallsResponse>(`/api/matches/${encodeURIComponent(id)}/balls?since=${since}`),
 };
