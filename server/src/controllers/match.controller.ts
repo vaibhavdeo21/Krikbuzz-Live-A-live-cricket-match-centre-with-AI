@@ -21,7 +21,8 @@ export async function getMatchHandler(
   next: NextFunction
 ): Promise<void> {
   try {
-    const match = await matchService.getMatchById(req.params.id);
+    const matchId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const match = await matchService.getMatchById(matchId);
     res.status(200).json({ match });
   } catch (error) {
     next(error);
@@ -34,6 +35,7 @@ export async function getMatchBallsHandler(
   next: NextFunction
 ): Promise<void> {
   try {
+    const matchId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const sinceParam = req.query.since;
     let sinceSeq = 0;
 
@@ -45,7 +47,7 @@ export async function getMatchBallsHandler(
       sinceSeq = parsed;
     }
 
-    const result = await matchService.getMatchBallsSince(req.params.id, sinceSeq);
+    const result = await matchService.getMatchBallsSince(matchId, sinceSeq);
     res.status(200).json(result);
   } catch (error) {
     next(error);
