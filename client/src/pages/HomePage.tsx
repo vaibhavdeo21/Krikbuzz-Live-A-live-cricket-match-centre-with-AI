@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { Activity, CheckCircle2, Lock, Radio, ShieldCheck, Zap } from 'lucide-react';
+import { Activity, CheckCircle2, Lock, Radio, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { LiveMatchCard } from '@/components/match/LiveMatchCard';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
-import { authApi } from '@/lib/api';
+import { authApi, matchApi } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
 
 export function HomePage() {
@@ -16,6 +17,12 @@ export function HomePage() {
     retry: 1,
   });
 
+  const matchesQuery = useQuery({
+    queryKey: ['matches'],
+    queryFn: () => matchApi.list(),
+    refetchInterval: 2500,
+  });
+
   return (
     <div className="space-y-6">
       {/* Hero Banner */}
@@ -25,39 +32,68 @@ export function HomePage() {
             <div className="space-y-3">
               <Badge variant="live">
                 <span className="h-2 w-2 animate-pulse rounded-full bg-live-400" />
-                KRIKBUZZ LIVE · PHASE 1 ACTIVE
+                KRIKBUZZ LIVE · MATCH CENTRE
               </Badge>
               <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
                 Real-Time Cricket Match Centre
               </h1>
               <p className="max-w-2xl text-sm leading-relaxed text-slate-300">
-                Built for sub-second ball-by-ball telemetry, over predictions, moderated fan chat,
-                and database-grounded AI match intelligence.
+                Live ball-by-ball scoring, automated match simulator, full innings scorecards,
+                and interactive fan intelligence.
               </p>
             </div>
 
             <div className="flex flex-wrap gap-3">
-              {user ? (
-                <Link to="/profile">
-                  <Button>View Account</Button>
+              <Link to="/matches/demo">
+                <Button>
+                  <Radio className="h-4 w-4" />
+                  Open Live Demo Match
+                </Button>
+              </Link>
+              {!user && (
+                <Link to="/login">
+                  <Button variant="outline">Sign in</Button>
                 </Link>
-              ) : (
-                <>
-                  <Link to="/signup">
-                    <Button>Create Fan Account</Button>
-                  </Link>
-                  <Link to="/login">
-                    <Button variant="outline">Sign in</Button>
-                  </Link>
-                </>
               )}
             </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* Status Grid */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Live Matches */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold text-white">Live &amp; Featured Matches</h2>
+          <span className="text-xs text-slate-400">Auto-refreshing every 2.5s</span>
+        </div>
+
+        {matchesQuery.isLoading ? (
+          <Card>
+            <CardContent className="p-6 text-sm text-slate-400">Loading matches...</CardContent>
+          </Card>
+        ) : matchesQuery.isError ? (
+          <Card>
+            <CardContent className="p-6 text-sm text-slate-400">
+              Start the backend server and PostgreSQL to stream live matches.
+            </CardContent>
+          </Card>
+        ) : matchesQuery.data?.matches.length === 0 ? (
+          <Card>
+            <CardContent className="p-6 text-sm text-slate-400">
+              No matches available right now.
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid gap-4 lg:grid-cols-2">
+            {matchesQuery.data?.matches.map((match) => (
+              <LiveMatchCard key={match.id} match={match} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* System Status */}
+      <div className="grid gap-4 sm:grid-cols-2">
         <Card>
           <CardHeader className="pb-3">
             <CardDescription>Backend API Health</CardDescription>
@@ -102,22 +138,6 @@ export function HomePage() {
                 Sign in to unlock predictions, fan chat, and profile controls.
               </p>
             )}
-          </CardContent>
-        </Card>
-
-        <Card className="sm:col-span-2 lg:col-span-1">
-          <CardHeader className="pb-3">
-            <CardDescription>Upcoming Modules</CardDescription>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Zap className="h-4 w-4 text-amber-400" />
-              Phase 2–5 Roadmap
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-slate-400">
-            <p className="flex items-center gap-1.5">
-              <Radio className="h-3.5 w-3.5 text-slate-500" />
-              Ball simulator, WebSocket replay, over predictions, fan chat, and Ask the Match AI.
-            </p>
           </CardContent>
         </Card>
       </div>

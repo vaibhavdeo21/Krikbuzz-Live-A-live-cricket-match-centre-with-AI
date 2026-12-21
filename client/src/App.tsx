@@ -6,6 +6,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { AdminPage } from '@/pages/AdminPage';
 import { HomePage } from '@/pages/HomePage';
 import { LoginPage } from '@/pages/LoginPage';
+import { MatchCentrePage } from '@/pages/MatchCentrePage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { ProfilePage } from '@/pages/ProfilePage';
 import { SignupPage } from '@/pages/SignupPage';
@@ -45,6 +46,7 @@ export function AppRoutes() {
 
       <Route element={<AppShell />}>
         <Route path="/" element={<HomePage />} />
+        <Route path="/matches/:id" element={<MatchCentrePage />} />
 
         <Route element={<ProtectedRoute />}>
           <Route path="/profile" element={<ProfilePage />} />
