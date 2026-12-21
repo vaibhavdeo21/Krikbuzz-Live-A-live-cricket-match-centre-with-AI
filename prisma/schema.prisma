@@ -12,6 +12,42 @@ enum UserRole {
   admin
 }
 
+enum PlayerRole {
+  batter
+  bowler
+  all_rounder
+  wicket_keeper
+}
+
+enum MatchStatus {
+  scheduled
+  live
+  completed
+}
+
+enum InningsStatus {
+  pending
+  in_progress
+  completed
+}
+
+enum ExtraType {
+  none
+  wide
+  no_ball
+  bye
+  leg_bye
+}
+
+enum WicketType {
+  none
+  bowled
+  caught
+  lbw
+  run_out
+  stumped
+}
+
 model User {
   id           String   @id @default(cuid())
   name         String
@@ -22,4 +58,112 @@ model User {
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   @@map("users")
+}
+
+model Team {
+  id           String   @id @default(cuid())
+  name         String
+  shortName    String   @map("short_name")
+  primaryColor String   @default("#157347") @map("primary_color")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  players        Player[]
+  homeMatches    Match[]   @relation("TeamA")
+  awayMatches    Match[]   @relation("TeamB")
+  battingInnings Innings[] @relation("BattingTeam")
+  bowlingInnings Innings[] @relation("BowlingTeam")
+
+  @@map("teams")
+}
+
+model Player {
+  id           String     @id @default(cuid())
+  name         String
+  shortName    String     @map("short_name")
+  role         PlayerRole @default(batter)
+  battingOrder Int        @default(1) @map("batting_order")
+  teamId       String     @map("team_id")
+  team         Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  battedBalls    Ball[] @relation("Batter")
+  nonStrikeBalls Ball[] @relation("NonStriker")
+  bowledBalls    Ball[] @relation("Bowler")
+  dismissals     Ball[] @relation("DismissedPlayer")
+
+  @@index([teamId, battingOrder])
+  @@map("players")
+}
+
+model Match {
+  id             String      @id @default(cuid())
+  title          String
+  venue          String
+  format         String      @default("T20")
+  oversLimit     Int         @default(20) @map("overs_limit")
+  status         MatchStatus @default(live)
+  currentInnings Int         @default(1) @map("current_innings")
+  resultText     String?     @map("result_text")
+  teamAId        String      @map("team_a_id")
+  teamBId        String      @map("team_b_id")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+
+  teamA   Team      @relation("TeamA", fields: [teamAId], references: [id])
+  teamB   Team      @relation("TeamB", fields: [teamBId], references: [id])
+  innings Innings[]
+  balls   Ball[]
+
+  @@map("matches")
+}
+
+model Innings {
+  id            String        @id @default(cuid())
+  matchId       String        @map("match_id")
+  inningsNumber Int           @map("innings_number")
+  battingTeamId String        @map("batting_team_id")
+  bowlingTeamId String        @map("bowling_team_id")
+  status        InningsStatus @default(pending)
+  target        Int?
+
+  match       Match  @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  battingTeam Team   @relation("BattingTeam", fields: [battingTeamId], references: [id])
+  bowlingTeam Team   @relation("BowlingTeam", fields: [bowlingTeamId], references: [id])
+  balls       Ball[]
+
+  @@unique([matchId, inningsNumber])
+  @@map("innings")
+}
+
+model Ball {
+  id                String     @id @default(cuid())
+  matchId           String     @map("match_id")
+  inningsId         String     @map("innings_id")
+  inningsNumber     Int        @map("innings_number")
+  seq               Int
+  overNumber        Int        @map("over_number")
+  ballNumber        Int        @map("ball_number")
+  batterId          String     @map("batter_id")
+  nonStrikerId      String     @map("non_striker_id")
+  bowlerId          String     @map("bowler_id")
+  runsScored        Int        @default(0) @map("runs_scored")
+  extras            Int        @default(0)
+  extraType         ExtraType  @default(none) @map("extra_type")
+  totalRuns         Int        @default(0) @map("total_runs")
+  isLegalDelivery   Boolean    @default(true) @map("is_legal_delivery")
+  isWicket          Boolean    @default(false) @map("is_wicket")
+  wicketType        WicketType @default(none) @map("wicket_type")
+  dismissedPlayerId String?    @map("dismissed_player_id")
+  commentary        String?
+  createdAt         DateTime   @default(now()) @map("created_at")
+
+  match           Match   @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  innings         Innings @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+  batter          Player  @relation("Batter", fields: [batterId], references: [id])
+  nonStriker      Player  @relation("NonStriker", fields: [nonStrikerId], references: [id])
+  bowler          Player  @relation("Bowler", fields: [bowlerId], references: [id])
+  dismissedPlayer Player? @relation("DismissedPlayer", fields: [dismissedPlayerId], references: [id])
+
+  @@unique([matchId, seq])
+  @@index([matchId, inningsNumber, seq])
+  @@map("balls")
 }
