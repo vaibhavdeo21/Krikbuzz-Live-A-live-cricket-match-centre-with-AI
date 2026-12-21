@@ -43,3 +43,9 @@ Validation schemas (`signupSchema`, `loginSchema`) and TypeScript types (`AuthUs
   - `authenticate`: Extracts and verifies `Authorization: Bearer <token>`, attaches `req.user`.
   - `requireRole(...roles)`: Enforces server-side role checks (`fan` vs `admin`), returning HTTP `403` when unauthorized.
 - **Client State:** Zustand store (`client/src/store/auth.store.ts`) persists the token and re-hydrates/verifies the user via `GET /api/auth/me` on app boot.
+
+## 5. Cricket Score Engine & Ball Simulator (Phase 2)
+
+- **Derived Scorecards:** `deriveInningsScorecard` (`server/src/engine/scorecard.ts`) computes totals, wickets, legal balls, overs (`0.1`..`0.5`..`1.0`), run rates, batting rows, and bowling rows deterministically from stored `Ball` records ordered by `seq`.
+- **Sequence & Concurrency Safety:** `recordDelivery` (`server/src/services/match.service.ts`) executes inside `prisma.$transaction`, enforces `@@unique([matchId, seq])`, and transitions innings/match status atomically.
+- **Autonomous Simulator:** `server/src/services/simulator.service.ts` ticks every 2.5 seconds for match `demo`, prevents overlapping ticks, and resets `demo` after match completion for continuous operation.
