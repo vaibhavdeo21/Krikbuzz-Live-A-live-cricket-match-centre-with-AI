@@ -1,9 +1,11 @@
 import { useEffect } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { AppShell } from '@/components/layout/AppShell';
 import { AdminPage } from '@/pages/AdminPage';
+import { AskMatchPage } from '@/pages/AskMatchPage';
 import { FanChatPage } from '@/pages/FanChatPage';
 import { HomePage } from '@/pages/HomePage';
 import { LoginPage } from '@/pages/LoginPage';
@@ -54,7 +56,7 @@ export function AppRoutes() {
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/predictions" element={<PredictionsPage />} />
           <Route path="/chat" element={<FanChatPage />} />
-          <Route path="/ask-ai" element={<PlaceholderModule title="Ask the Match AI" />} />
+          <Route path="/ask-ai" element={<AskMatchPage />} />
         </Route>
 
         <Route element={<ProtectedRoute requiredRole="admin" />}>
@@ -69,11 +71,13 @@ export function AppRoutes() {
 
 export function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }
 

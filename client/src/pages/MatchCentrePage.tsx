@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BallEvent, ChatMessageRecord, LeaderboardEntry } from '@krikbuzz/shared';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
+import { AskMatchPanel } from '@/components/ai/AskMatchPanel';
+import { InningsSummaryCard } from '@/components/ai/InningsSummaryCard';
 import { BallByBallFeed } from '@/components/match/BallByBallFeed';
 import { ConnectionStatusBanner } from '@/components/match/ConnectionStatusBanner';
 import { LiveScoreboard } from '@/components/match/LiveScoreboard';
@@ -15,7 +17,7 @@ import { useMatchSocket } from '@/hooks/useMatchSocket';
 import { matchApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
-type Tab = 'commentary' | 'scorecard' | 'predictions' | 'chat';
+type Tab = 'commentary' | 'scorecard' | 'predictions' | 'chat' | 'ai';
 
 export function MatchCentrePage() {
   const { id = 'demo' } = useParams<{ id: string }>();
@@ -68,6 +70,16 @@ export function MatchCentrePage() {
     [id, queryClient]
   );
 
+  const handleBallCommentary = useCallback(
+    ({ seq, commentary }: { seq: number; commentary: string }) => {
+      setLiveBalls((prev) =>
+        prev.map((b) => (b.seq === seq ? { ...b, commentary } : b))
+      );
+      void queryClient.invalidateQueries({ queryKey: ['match', id] });
+    },
+    [id, queryClient]
+  );
+
   const { status, lastSeq, replayedCount } = useMatchSocket({
     matchId: id,
     initialSeq: matchQuery.data?.match.latestSeq ?? 0,
@@ -75,6 +87,7 @@ export function MatchCentrePage() {
     onMatchReset: handleMatchReset,
     onChatMessage: handleChatMessage,
     onLeaderboardUpdate: handleLeaderboardUpdate,
+    onBallCommentary: handleBallCommentary,
   });
 
   if (matchQuery.isLoading) {
@@ -143,6 +156,7 @@ export function MatchCentrePage() {
             { id: 'scorecard', label: 'Full Scorecard' },
             { id: 'predictions', label: 'Predictions & Leaderboard' },
             { id: 'chat', label: 'Fan Chat' },
+            { id: 'ai', label: 'Ask AI & Summary' },
           ] as const
         ).map((tab) => (
           <button
@@ -188,6 +202,12 @@ export function MatchCentrePage() {
           liveMessages={liveChat}
           onMessageSent={handleChatMessage}
         />
+      )}
+      {activeTab === 'ai' && (
+        <div className="space-y-5">
+          <AskMatchPanel matchId={match.id} />
+          <InningsSummaryCard matchId={match.id} />
+        </div>
       )}
     </div>
   );
