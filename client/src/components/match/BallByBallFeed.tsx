@@ -22,7 +22,13 @@ function describeBall(ball: BallEvent): string {
   return `${base} — ${ball.runsScored} run${ball.runsScored === 1 ? '' : 's'}.`;
 }
 
-export function BallByBallFeed({ balls }: { balls: BallEvent[] }) {
+export function BallByBallFeed({
+  balls,
+  highlightedSeq,
+}: {
+  balls: BallEvent[];
+  highlightedSeq?: number | null;
+}) {
   return (
     <Card>
       <CardHeader className="pb-3">
@@ -36,10 +42,14 @@ export function BallByBallFeed({ balls }: { balls: BallEvent[] }) {
         ) : (
           balls.map((ball) => {
             const badge = formatBallBadge(ball);
+            const isHighlighted = highlightedSeq != null && ball.seq === highlightedSeq;
             return (
               <div
                 key={ball.id}
-                className="flex items-start gap-3.5 px-4 py-3.5 sm:px-6 hover:bg-navy-850/40"
+                className={cn(
+                  'flex items-start gap-3.5 px-4 py-3.5 sm:px-6 transition-colors hover:bg-navy-850/40',
+                  isHighlighted && 'bg-pitch-900/25 border-l-2 border-l-live-400'
+                )}
               >
                 <div className="flex shrink-0 items-center gap-2 pt-0.5">
                   <span className="w-10 font-mono text-xs font-semibold tabular-nums text-slate-400">

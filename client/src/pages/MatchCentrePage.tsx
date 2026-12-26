@@ -1,11 +1,14 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useCallback, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { BallEvent } from '@krikbuzz/shared';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { BallByBallFeed } from '@/components/match/BallByBallFeed';
+import { ConnectionStatusBanner } from '@/components/match/ConnectionStatusBanner';
 import { LiveScoreboard } from '@/components/match/LiveScoreboard';
 import { ScorecardTables } from '@/components/match/ScorecardTables';
 import { Button } from '@/components/ui/Button';
+import { useMatchSocket } from '@/hooks/useMatchSocket';
 import { matchApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
@@ -14,11 +17,39 @@ type Tab = 'commentary' | 'scorecard';
 export function MatchCentrePage() {
   const { id = 'demo' } = useParams<{ id: string }>();
   const [activeTab, setActiveTab] = useState<Tab>('commentary');
+  const [liveBalls, setLiveBalls] = useState<BallEvent[]>([]);
+  const [highlightedSeq, setHighlightedSeq] = useState<number | null>(null);
+  const queryClient = useQueryClient();
 
   const matchQuery = useQuery({
     queryKey: ['match', id],
     queryFn: () => matchApi.getById(id),
-    refetchInterval: 2500,
+    refetchInterval: (query) => (query.state.status === 'error' ? 5000 : false),
+  });
+
+  const handleIncomingBall = useCallback(
+    (ball: BallEvent) => {
+      setLiveBalls((prev) => {
+        if (prev.some((b) => b.seq === ball.seq)) return prev;
+        return [ball, ...prev].slice(0, 30);
+      });
+      setHighlightedSeq(ball.seq);
+      void queryClient.invalidateQueries({ queryKey: ['match', id] });
+    },
+    [id, queryClient]
+  );
+
+  const handleMatchReset = useCallback(() => {
+    setLiveBalls([]);
+    setHighlightedSeq(null);
+    void queryClient.invalidateQueries({ queryKey: ['match', id] });
+  }, [id, queryClient]);
+
+  const { status, lastSeq, replayedCount } = useMatchSocket({
+    matchId: id,
+    initialSeq: matchQuery.data?.match.latestSeq ?? 0,
+    onBall: handleIncomingBall,
+    onMatchReset: handleMatchReset,
   });
 
   if (matchQuery.isLoading) {
@@ -47,6 +78,14 @@ export function MatchCentrePage() {
     match.inningsDetails.find((i) => i.inningsNumber === match.currentInnings) ??
     match.inningsDetails[0];
 
+  // Merge REST recentBalls with WebSocket-pushed liveBalls, deduplicated by seq
+  const mergedBallsMap = new Map<number, BallEvent>();
+  for (const b of match.recentBalls) mergedBallsMap.set(b.seq, b);
+  for (const b of liveBalls) mergedBallsMap.set(b.seq, b);
+  const displayBalls = Array.from(mergedBallsMap.values())
+    .sort((a, b) => b.seq - a.seq)
+    .slice(0, 30);
+
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
@@ -64,9 +103,11 @@ export function MatchCentrePage() {
           disabled={matchQuery.isFetching}
         >
           <RefreshCw className={cn('h-3.5 w-3.5', matchQuery.isFetching && 'animate-spin')} />
-          Refresh
+          Sync
         </Button>
       </div>
+
+      <ConnectionStatusBanner status={status} lastSeq={lastSeq} replayedCount={replayedCount} />
 
       {activeInnings && <LiveScoreboard match={match} activeInnings={activeInnings} />}
 
@@ -99,7 +140,7 @@ export function MatchCentrePage() {
       </div>
 
       {activeTab === 'commentary' ? (
-        <BallByBallFeed balls={match.recentBalls} />
+        <BallByBallFeed balls={displayBalls} highlightedSeq={highlightedSeq} />
       ) : (
         <ScorecardTables
           inningsList={match.inningsDetails}
