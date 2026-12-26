@@ -4,10 +4,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { AppShell } from '@/components/layout/AppShell';
 import { AdminPage } from '@/pages/AdminPage';
+import { FanChatPage } from '@/pages/FanChatPage';
 import { HomePage } from '@/pages/HomePage';
 import { LoginPage } from '@/pages/LoginPage';
 import { MatchCentrePage } from '@/pages/MatchCentrePage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+import { PredictionsPage } from '@/pages/PredictionsPage';
 import { ProfilePage } from '@/pages/ProfilePage';
 import { SignupPage } from '@/pages/SignupPage';
 import { useAuthStore } from '@/store/auth.store';
@@ -50,8 +52,8 @@ export function AppRoutes() {
 
         <Route element={<ProtectedRoute />}>
           <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/predictions" element={<PlaceholderModule title="Over Predictions" />} />
-          <Route path="/chat" element={<PlaceholderModule title="Fan Chat" />} />
+          <Route path="/predictions" element={<PredictionsPage />} />
+          <Route path="/chat" element={<FanChatPage />} />
           <Route path="/ask-ai" element={<PlaceholderModule title="Ask the Match AI" />} />
         </Route>
 

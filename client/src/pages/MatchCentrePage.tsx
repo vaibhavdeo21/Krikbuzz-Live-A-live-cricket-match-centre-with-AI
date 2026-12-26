@@ -1,23 +1,28 @@
 import { useCallback, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { BallEvent } from '@krikbuzz/shared';
+import type { BallEvent, ChatMessageRecord, LeaderboardEntry } from '@krikbuzz/shared';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { BallByBallFeed } from '@/components/match/BallByBallFeed';
 import { ConnectionStatusBanner } from '@/components/match/ConnectionStatusBanner';
 import { LiveScoreboard } from '@/components/match/LiveScoreboard';
 import { ScorecardTables } from '@/components/match/ScorecardTables';
+import { FanChatPanel } from '@/components/social/FanChatPanel';
+import { LeaderboardPanel } from '@/components/social/LeaderboardPanel';
+import { PredictionsPanel } from '@/components/social/PredictionsPanel';
 import { Button } from '@/components/ui/Button';
 import { useMatchSocket } from '@/hooks/useMatchSocket';
 import { matchApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
-type Tab = 'commentary' | 'scorecard';
+type Tab = 'commentary' | 'scorecard' | 'predictions' | 'chat';
 
 export function MatchCentrePage() {
   const { id = 'demo' } = useParams<{ id: string }>();
   const [activeTab, setActiveTab] = useState<Tab>('commentary');
   const [liveBalls, setLiveBalls] = useState<BallEvent[]>([]);
+  const [liveChat, setLiveChat] = useState<ChatMessageRecord[]>([]);
+  const [liveLeaderboard, setLiveLeaderboard] = useState<LeaderboardEntry[] | null>(null);
   const [highlightedSeq, setHighlightedSeq] = useState<number | null>(null);
   const queryClient = useQueryClient();
 
@@ -41,15 +46,35 @@ export function MatchCentrePage() {
 
   const handleMatchReset = useCallback(() => {
     setLiveBalls([]);
+    setLiveLeaderboard(null);
     setHighlightedSeq(null);
     void queryClient.invalidateQueries({ queryKey: ['match', id] });
+    void queryClient.invalidateQueries({ queryKey: ['predictions', id] });
+    void queryClient.invalidateQueries({ queryKey: ['leaderboard', id] });
   }, [id, queryClient]);
+
+  const handleChatMessage = useCallback((message: ChatMessageRecord) => {
+    setLiveChat((prev) => {
+      if (prev.some((m) => m.id === message.id)) return prev;
+      return [...prev, message].slice(-100);
+    });
+  }, []);
+
+  const handleLeaderboardUpdate = useCallback(
+    (entries: LeaderboardEntry[]) => {
+      setLiveLeaderboard(entries);
+      void queryClient.invalidateQueries({ queryKey: ['predictions', id] });
+    },
+    [id, queryClient]
+  );
 
   const { status, lastSeq, replayedCount } = useMatchSocket({
     matchId: id,
     initialSeq: matchQuery.data?.match.latestSeq ?? 0,
     onBall: handleIncomingBall,
     onMatchReset: handleMatchReset,
+    onChatMessage: handleChatMessage,
+    onLeaderboardUpdate: handleLeaderboardUpdate,
   });
 
   if (matchQuery.isLoading) {
@@ -78,7 +103,6 @@ export function MatchCentrePage() {
     match.inningsDetails.find((i) => i.inningsNumber === match.currentInnings) ??
     match.inningsDetails[0];
 
-  // Merge REST recentBalls with WebSocket-pushed liveBalls, deduplicated by seq
   const mergedBallsMap = new Map<number, BallEvent>();
   for (const b of match.recentBalls) mergedBallsMap.set(b.seq, b);
   for (const b of liveBalls) mergedBallsMap.set(b.seq, b);
@@ -112,39 +136,57 @@ export function MatchCentrePage() {
       {activeInnings && <LiveScoreboard match={match} activeInnings={activeInnings} />}
 
       {/* View Tabs */}
-      <div className="flex gap-2 border-b border-slate-800 pb-2">
-        <button
-          type="button"
-          onClick={() => setActiveTab('commentary')}
-          className={cn(
-            'rounded-lg px-4 py-2 text-sm font-medium transition-colors',
-            activeTab === 'commentary'
-              ? 'bg-pitch-500/15 text-live-400'
-              : 'text-slate-400 hover:text-white'
-          )}
-        >
-          Ball-by-Ball
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('scorecard')}
-          className={cn(
-            'rounded-lg px-4 py-2 text-sm font-medium transition-colors',
-            activeTab === 'scorecard'
-              ? 'bg-pitch-500/15 text-live-400'
-              : 'text-slate-400 hover:text-white'
-          )}
-        >
-          Full Scorecard
-        </button>
+      <div className="flex flex-wrap gap-2 border-b border-slate-800 pb-2">
+        {(
+          [
+            { id: 'commentary', label: 'Ball-by-Ball' },
+            { id: 'scorecard', label: 'Full Scorecard' },
+            { id: 'predictions', label: 'Predictions & Leaderboard' },
+            { id: 'chat', label: 'Fan Chat' },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            className={cn(
+              'rounded-lg px-4 py-2 text-sm font-medium transition-colors',
+              activeTab === tab.id
+                ? 'bg-pitch-500/15 text-live-400'
+                : 'text-slate-400 hover:text-white'
+            )}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
-      {activeTab === 'commentary' ? (
+      {activeTab === 'commentary' && (
         <BallByBallFeed balls={displayBalls} highlightedSeq={highlightedSeq} />
-      ) : (
+      )}
+      {activeTab === 'scorecard' && (
         <ScorecardTables
           inningsList={match.inningsDetails}
           defaultInningsNumber={match.currentInnings}
+        />
+      )}
+      {activeTab === 'predictions' && activeInnings && (
+        <div className="grid gap-5 lg:grid-cols-2">
+          <PredictionsPanel
+            matchId={match.id}
+            currentInnings={match.currentInnings}
+            legalBalls={activeInnings.legalBalls}
+            oversLimit={match.oversLimit}
+            matchCompleted={match.status === 'completed'}
+          />
+          <LeaderboardPanel matchId={match.id} liveLeaderboard={liveLeaderboard} />
+        </div>
+      )}
+      {activeTab === 'chat' && (
+        <FanChatPanel
+          matchId={match.id}
+          liveMessages={liveChat}
+          onMessageSent={handleChatMessage}
         />
       )}
     </div>
