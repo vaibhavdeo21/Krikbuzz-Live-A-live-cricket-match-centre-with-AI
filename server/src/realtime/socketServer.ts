@@ -3,6 +3,7 @@ import type {
   BallEvent,
   ChatMessageRecord,
   LeaderboardEntry,
+  WsBallCommentaryMessage,
   WsBallMessage,
   WsChatMessage,
   WsLeaderboardUpdateMessage,
@@ -21,6 +22,7 @@ const BALL_CHANNEL = 'krikbuzz:balls';
 const MATCH_RESET_CHANNEL = 'krikbuzz:match_reset';
 const CHAT_CHANNEL = 'krikbuzz:chat';
 const LEADERBOARD_CHANNEL = 'krikbuzz:leaderboard';
+const COMMENTARY_CHANNEL = 'krikbuzz:commentary';
 
 export interface RealtimeServerOptions {
   bus?: RealtimeBus;
@@ -125,6 +127,17 @@ export class RealtimeServer {
         this.io.to(`match:${message.matchId}`).emit('leaderboard_update', message);
       } catch (error) {
         logger.error('Failed to process bus leaderboard_update', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    });
+
+    await this.bus.subscribe(COMMENTARY_CHANNEL, (_channel, payload) => {
+      try {
+        const message = JSON.parse(payload) as WsBallCommentaryMessage;
+        this.io.to(`match:${message.matchId}`).emit('ball_commentary', message);
+      } catch (error) {
+        logger.error('Failed to process bus ball_commentary', {
           error: error instanceof Error ? error.message : String(error),
         });
       }
@@ -260,6 +273,20 @@ export class RealtimeServer {
       leaderboard,
     };
     await this.bus.publish(LEADERBOARD_CHANNEL, JSON.stringify(message));
+  }
+
+  public async publishBallCommentary(
+    matchId: string,
+    seq: number,
+    commentary: string
+  ): Promise<void> {
+    const message: WsBallCommentaryMessage = {
+      type: 'ball_commentary',
+      matchId,
+      seq,
+      commentary,
+    };
+    await this.bus.publish(COMMENTARY_CHANNEL, JSON.stringify(message));
   }
 
   public getStats() {

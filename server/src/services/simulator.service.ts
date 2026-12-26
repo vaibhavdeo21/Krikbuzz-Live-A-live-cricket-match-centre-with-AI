@@ -5,6 +5,7 @@ import {
   broadcastLeaderboardUpdate,
   broadcastMatchReset,
 } from '../realtime/hub.js';
+import { enqueueBallCommentary } from './ai/commentary.service.js';
 import {
   DEMO_MATCH_ID,
   ensureDemoMatch,
@@ -62,6 +63,7 @@ export async function runSimulatorTick(): Promise<void> {
     const outcome = generateRealisticDelivery();
     const { ball, matchCompleted, settledOver } = await recordDelivery(DEMO_MATCH_ID, outcome);
     await broadcastBall(ball);
+    enqueueBallCommentary(ball);
 
     if (settledOver) {
       const settledCount = await settleOverPredictions(

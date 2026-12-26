@@ -33,3 +33,12 @@ export async function broadcastLeaderboardUpdate(
   if (!activeRealtimeServer) return;
   await activeRealtimeServer.publishLeaderboardUpdate(matchId, leaderboard);
 }
+
+export async function broadcastBallCommentary(
+  matchId: string,
+  seq: number,
+  commentary: string
+): Promise<void> {
+  if (!activeRealtimeServer) return;
+  await activeRealtimeServer.publishBallCommentary(matchId, seq, commentary);
+}
