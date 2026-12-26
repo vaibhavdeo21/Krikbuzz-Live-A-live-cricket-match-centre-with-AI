@@ -145,6 +145,9 @@ const { state, mockPrisma } = vi.hoisted(() => {
         return { count };
       }),
     },
+    prediction: {
+      deleteMany: vi.fn(async () => ({ count: 0 })),
+    },
   };
 
   return { state, mockPrisma };
