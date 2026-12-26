@@ -1,7 +1,11 @@
 import type { Server as HttpServer } from 'node:http';
 import type {
   BallEvent,
+  ChatMessageRecord,
+  LeaderboardEntry,
   WsBallMessage,
+  WsChatMessage,
+  WsLeaderboardUpdateMessage,
   WsMatchResetMessage,
   WsReplayCompleteMessage,
 } from '@krikbuzz/shared';
@@ -15,6 +19,8 @@ import { SocketSessionBuffer } from './replayBuffer.js';
 
 const BALL_CHANNEL = 'krikbuzz:balls';
 const MATCH_RESET_CHANNEL = 'krikbuzz:match_reset';
+const CHAT_CHANNEL = 'krikbuzz:chat';
+const LEADERBOARD_CHANNEL = 'krikbuzz:leaderboard';
 
 export interface RealtimeServerOptions {
   bus?: RealtimeBus;
@@ -97,6 +103,28 @@ export class RealtimeServer {
         this.io.to(`match:${message.matchId}`).emit('match_reset', message);
       } catch (error) {
         logger.error('Failed to process bus match_reset message', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    });
+
+    await this.bus.subscribe(CHAT_CHANNEL, (_channel, payload) => {
+      try {
+        const message = JSON.parse(payload) as WsChatMessage;
+        this.io.to(`match:${message.matchId}`).emit('chat_message', message);
+      } catch (error) {
+        logger.error('Failed to process bus chat_message', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    });
+
+    await this.bus.subscribe(LEADERBOARD_CHANNEL, (_channel, payload) => {
+      try {
+        const message = JSON.parse(payload) as WsLeaderboardUpdateMessage;
+        this.io.to(`match:${message.matchId}`).emit('leaderboard_update', message);
+      } catch (error) {
+        logger.error('Failed to process bus leaderboard_update', {
           error: error instanceof Error ? error.message : String(error),
         });
       }
@@ -211,6 +239,27 @@ export class RealtimeServer {
       matchId,
     };
     await this.bus.publish(MATCH_RESET_CHANNEL, JSON.stringify(message));
+  }
+
+  public async publishChatMessage(chatMessage: ChatMessageRecord): Promise<void> {
+    const message: WsChatMessage = {
+      type: 'chat_message',
+      matchId: chatMessage.matchId,
+      message: chatMessage,
+    };
+    await this.bus.publish(CHAT_CHANNEL, JSON.stringify(message));
+  }
+
+  public async publishLeaderboardUpdate(
+    matchId: string,
+    leaderboard: LeaderboardEntry[]
+  ): Promise<void> {
+    const message: WsLeaderboardUpdateMessage = {
+      type: 'leaderboard_update',
+      matchId,
+      leaderboard,
+    };
+    await this.bus.publish(LEADERBOARD_CHANNEL, JSON.stringify(message));
   }
 
   public getStats() {

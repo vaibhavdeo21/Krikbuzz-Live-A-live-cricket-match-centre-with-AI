@@ -1,4 +1,4 @@
-import type { BallEvent } from '@krikbuzz/shared';
+import type { BallEvent, ChatMessageRecord, LeaderboardEntry } from '@krikbuzz/shared';
 import type { RealtimeServer } from './socketServer.js';
 
 let activeRealtimeServer: RealtimeServer | null = null;
@@ -19,4 +19,17 @@ export async function broadcastBall(ball: BallEvent): Promise<void> {
 export async function broadcastMatchReset(matchId: string): Promise<void> {
   if (!activeRealtimeServer) return;
   await activeRealtimeServer.publishMatchReset(matchId);
+}
+
+export async function broadcastChatMessage(message: ChatMessageRecord): Promise<void> {
+  if (!activeRealtimeServer) return;
+  await activeRealtimeServer.publishChatMessage(message);
+}
+
+export async function broadcastLeaderboardUpdate(
+  matchId: string,
+  leaderboard: LeaderboardEntry[]
+): Promise<void> {
+  if (!activeRealtimeServer) return;
+  await activeRealtimeServer.publishLeaderboardUpdate(matchId, leaderboard);
 }

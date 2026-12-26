@@ -1,6 +1,10 @@
 import type { DeliveryOutcomeInput } from '../engine/scoring.js';
 import { logger } from '../lib/logger.js';
-import { broadcastBall, broadcastMatchReset } from '../realtime/hub.js';
+import {
+  broadcastBall,
+  broadcastLeaderboardUpdate,
+  broadcastMatchReset,
+} from '../realtime/hub.js';
 import {
   DEMO_MATCH_ID,
   ensureDemoMatch,
@@ -8,6 +12,7 @@ import {
   recordDelivery,
   resetDemoMatch,
 } from './match.service.js';
+import { getLeaderboard, settleOverPredictions } from './prediction.service.js';
 
 const DEFAULT_TICK_MS = 2500;
 
@@ -55,8 +60,20 @@ export async function runSimulatorTick(): Promise<void> {
     }
 
     const outcome = generateRealisticDelivery();
-    const { ball, matchCompleted } = await recordDelivery(DEMO_MATCH_ID, outcome);
+    const { ball, matchCompleted, settledOver } = await recordDelivery(DEMO_MATCH_ID, outcome);
     await broadcastBall(ball);
+
+    if (settledOver) {
+      const settledCount = await settleOverPredictions(
+        DEMO_MATCH_ID,
+        settledOver.inningsNumber,
+        settledOver.overNumber
+      );
+      if (settledCount > 0) {
+        const leaderboard = await getLeaderboard(DEMO_MATCH_ID);
+        await broadcastLeaderboardUpdate(DEMO_MATCH_ID, leaderboard);
+      }
+    }
 
     logger.debug('Simulator persisted ball', {
       matchId: DEMO_MATCH_ID,

@@ -185,6 +185,7 @@ export async function ensureDemoMatch(): Promise<void> {
 export async function resetDemoMatch(): Promise<void> {
   await prisma.$transaction(async (tx) => {
     await tx.ball.deleteMany({ where: { matchId: DEMO_MATCH_ID } });
+    await tx.prediction.deleteMany({ where: { matchId: DEMO_MATCH_ID } });
     await tx.innings.updateMany({
       where: { matchId: DEMO_MATCH_ID, inningsNumber: 1 },
       data: { status: 'in_progress', target: null },
@@ -377,7 +378,11 @@ export async function getMatchBallsSince(
 export async function recordDelivery(
   matchId: string,
   outcome: DeliveryOutcomeInput
-): Promise<{ ball: BallEvent; matchCompleted: boolean }> {
+): Promise<{
+  ball: BallEvent;
+  matchCompleted: boolean;
+  settledOver: { inningsNumber: number; overNumber: number } | null;
+}> {
   return prisma.$transaction(async (tx) => {
     const match = await tx.match.findUnique({
       where: { id: matchId },
@@ -486,17 +491,28 @@ export async function recordDelivery(
     const newWickets = currentScorecard.wickets + (totals.isWicket ? 1 : 0);
     const newLegalBalls = currentScorecard.legalBalls + (totals.isLegalDelivery ? 1 : 0);
 
+    const inningsCompleted = isInningsComplete({
+      wickets: newWickets,
+      legalBalls: newLegalBalls,
+      oversLimit: match.oversLimit,
+      totalRuns: newTotalRuns,
+      target: activeInnings.target,
+    });
+
+    const overCompleted =
+      (totals.isLegalDelivery && newLegalBalls > 0 && newLegalBalls % 6 === 0) ||
+      inningsCompleted;
+
+    const settledOver = overCompleted
+      ? {
+          inningsNumber: activeInnings.inningsNumber,
+          overNumber: position.overNumber + 1, // 1-indexed over number
+        }
+      : null;
+
     let matchCompleted = false;
 
-    if (
-      isInningsComplete({
-        wickets: newWickets,
-        legalBalls: newLegalBalls,
-        oversLimit: match.oversLimit,
-        totalRuns: newTotalRuns,
-        target: activeInnings.target,
-      })
-    ) {
+    if (inningsCompleted) {
       await tx.innings.update({
         where: { id: activeInnings.id },
         data: { status: 'completed' },
@@ -533,6 +549,7 @@ export async function recordDelivery(
     return {
       ball: mapBall(createdBall),
       matchCompleted,
+      settledOver,
     };
   });
 }
