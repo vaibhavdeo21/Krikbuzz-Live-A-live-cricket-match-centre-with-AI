@@ -56,3 +56,8 @@ Validation schemas (`signupSchema`, `loginSchema`) and TypeScript types (`AuthUs
 - **Race-Free Replay/Live Handoff:** On connect with `since`, the server registers a `SocketSessionBuffer` in the room map *before* querying `getMatchBallsSince(matchId, since)`. Any live balls arriving during the DB query are buffered in memory, then missed DB balls are emitted in ascending `seq` order, followed by buffered live balls strictly greater than the last emitted `seq`.
 - **Multi-Instance Scaling:** `RealtimeServer` publishes `{ type: 'ball', seq, matchId, ball }` over `RedisPubSubBus` (`ioredis`) so multiple backend instances broadcast seamlessly to their local rooms (falling back to `InMemoryBus` if Redis is unavailable).
 - **Client Recovery:** `useMatchSocket` tracks `lastProcessedSeq` via `SequenceTracker`, reconnects with exponential backoff (`1s` → `16s`), and sends the latest `since` on every `reconnect_attempt`.
+
+## 7. Predictions, Leaderboard & Moderated Fan Chat (Phase 4)
+
+- **Prediction Locking & Settlement:** `submitPrediction` checks `legalBallsCount > (over - 1) * 6` inside `prisma.$transaction` and relies on `@@unique([matchId, userId, inningsNumber, overNumber])`. `settleOverPredictions` runs atomically on over/innings completion using `updateMany(..., { where: { status: 'pending' } })` to prevent duplicate scoring.
+- **Moderation & Rate Limiting:** `chatRateLimiter` enforces 5 messages per 10 seconds per user (`429`). `moderateMessage` runs deterministic abuse/spam pattern checks first, then optional Gemini classification (`GEMINI_API_KEY`), returning `422 Unprocessable Entity` on rejection.
