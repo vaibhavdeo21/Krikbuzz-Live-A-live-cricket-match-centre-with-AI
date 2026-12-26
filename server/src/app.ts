@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import { env } from './config/env.js';
 import { prisma } from './lib/prisma.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { adminRouter } from './routes/admin.routes.js';
 import { authRouter } from './routes/auth.routes.js';
 import { matchRouter } from './routes/match.routes.js';
 
@@ -38,6 +39,7 @@ export function createApp() {
 
   app.use('/api/auth', authRouter);
   app.use('/api/matches', matchRouter);
+  app.use('/api/admin', adminRouter);
 
   app.use((_req, res) => {
     res.status(404).json({

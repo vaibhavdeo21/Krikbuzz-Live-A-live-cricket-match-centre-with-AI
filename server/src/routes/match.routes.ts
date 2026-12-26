@@ -1,5 +1,12 @@
 import { Router } from 'express';
-import { createChatMessageSchema, createPredictionSchema } from '@krikbuzz/shared';
+import {
+  adminSimulateSchema,
+  askMatchSchema,
+  createChatMessageSchema,
+  createPredictionSchema,
+} from '@krikbuzz/shared';
+import { simulateMatchHandler } from '../controllers/admin.controller.js';
+import { askMatchHandler, inningsSummaryHandler } from '../controllers/ai.controller.js';
 import { listChatHandler, postChatHandler } from '../controllers/chat.controller.js';
 import {
   getMatchBallsHandler,
@@ -11,7 +18,7 @@ import {
   getLeaderboardHandler,
   getUserPredictionsHandler,
 } from '../controllers/prediction.controller.js';
-import { authenticate } from '../middleware/auth.js';
+import { authenticate, requireRole } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 
 export const matchRouter = Router();
@@ -35,4 +42,15 @@ matchRouter.post(
   authenticate,
   validateBody(createChatMessageSchema),
   postChatHandler
+);
+
+matchRouter.post('/:id/ask', validateBody(askMatchSchema), askMatchHandler);
+matchRouter.get('/:id/summary', inningsSummaryHandler);
+
+matchRouter.post(
+  '/:id/simulate',
+  authenticate,
+  requireRole('admin'),
+  validateBody(adminSimulateSchema),
+  simulateMatchHandler
 );
