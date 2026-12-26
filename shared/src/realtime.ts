@@ -32,12 +32,20 @@ export interface WsLeaderboardUpdateMessage {
   leaderboard: LeaderboardEntry[];
 }
 
+export interface WsBallCommentaryMessage {
+  type: 'ball_commentary';
+  matchId: string;
+  seq: number;
+  commentary: string;
+}
+
 export type WsServerMessage =
   | WsBallMessage
   | WsMatchResetMessage
   | WsReplayCompleteMessage
   | WsChatMessage
-  | WsLeaderboardUpdateMessage;
+  | WsLeaderboardUpdateMessage
+  | WsBallCommentaryMessage;
 
 export type SocketConnectionStatus =
   | 'connecting'
