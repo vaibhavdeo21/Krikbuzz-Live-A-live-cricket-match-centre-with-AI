@@ -1,13 +1,37 @@
 # Krikbuzz Live — Architecture
 
-## 1. Monorepo Structure
+## 1. System Architecture Diagram
+
+```text
++-----------------------------------------------------------------------+
+|                        React + Vite Client                            |
+|  MatchCentre · Scoreboard · Predictions · FanChat · AskAI · Admin     |
+|  (TanStack Query + Zustand + Socket.IO Client w/ SequenceTracker)     |
++---------------------+-------------------------------+-----------------+
+                      | REST (JWT + Zod)              | WebSocket /ws
+                      v                               v (?matchId&since)
++-----------------------------------------------------------------------+
+|                      Express + Socket.IO Server                       |
+|  Auth/RBAC · Match Engine · Predictions · Chat/Moderation · AI Ground |
++---------+---------------------------------------+---------------------+
+          | Prisma ORM                            | ioredis Pub/Sub
+          v                                       v (InMemoryBus fallback)
++-------------------+                   +-------------------------------+
+|  PostgreSQL 16    |                   |  Redis 7 Pub/Sub              |
+|  Users, Matches,  |                   |  Multi-instance ball/chat/    |
+|  Innings, Balls,  |                   |  leaderboard/commentary bus   |
+|  Predictions,Chat |                   +-------------------------------+
++-------------------+
+```
+
+## 2. Monorepo Structure
 
 ```text
 krikbuzz-live/
-├── client/          # React + Vite + TypeScript + Tailwind CSS frontend
-├── server/          # Express + TypeScript + Prisma + Socket.IO backend
-├── shared/          # Shared Zod schemas and TypeScript contracts
-├── prisma/          # Prisma schema and database seed script
+├── client/          # React 19 + Vite + TypeScript + Tailwind CSS frontend
+├── server/          # Express + Socket.IO + Prisma + AI services backend
+├── shared/          # Shared Zod schemas and TypeScript contracts (@krikbuzz/shared)
+├── prisma/          # Prisma schema and development seed script
 ├── docker-compose.yml
 ├── .env.example
 ├── package.json     # npm workspaces root
@@ -15,49 +39,28 @@ krikbuzz-live/
 └── ARCHITECTURE.md
 ```
 
-## 2. Phase 1 Architecture Overview
+## 3. Cricket Score Engine & Simulator
 
-```text
-+-------------------+       HTTPS / REST        +------------------------+
-|  React Client     |  <--------------------->  |  Express API Server    |
-|  (Vite + Zustand) |   Bearer JWT + Zod JSON   |  (Helmet, CORS, RBAC)  |
-+-------------------+                           +-----------+------------+
-                                                            |
-                                                      Prisma ORM
-                                                            |
-                                                +-----------v------------+
-                                                |  PostgreSQL 16         |
-                                                |  (users table)         |
-                                                +------------------------+
-```
+- **Derived Scorecards (`server/src/engine/scorecard.ts`):** Totals, wickets, legal balls, overs (`0.1`..`0.5`..`1.0`), CRR/RRR, batting rows, and bowling rows are derived deterministically from persisted `Ball` rows ordered by `seq`.
+- **Sequence & Concurrency Safety:** `recordDelivery` runs inside `prisma.$transaction`, enforces `@@unique([matchId, seq])`, and handles innings 1 → innings 2 transitions and match completion atomically.
+- **Autonomous Simulator (`server/src/services/simulator.service.ts`):** Ticks every 2.5s for match `demo`, prevents overlapping ticks, and resets `demo` after match completion for continuous operation.
 
-## 3. Shared Contracts (`@krikbuzz/shared`)
+## 4. WebSocket & Race-Free Reconnection
 
-Validation schemas (`signupSchema`, `loginSchema`) and TypeScript types (`AuthUser`, `AuthResponse`, `UserRole`, `ApiErrorResponse`) live in `shared/src/auth.ts` so both frontend forms and backend request middleware validate against the exact same rules.
+- **Replay/Live Handoff (`server/src/realtime/replayBuffer.ts`):** On `/ws?matchId=...&since=...`, the server registers a `SocketSessionBuffer` in the room *before* querying `getMatchBallsSince`. Live balls arriving during the DB query are buffered, missed DB balls are emitted ascending, buffered live balls strictly `> lastSentSeq` are drained, and duplicates are discarded.
+- **Multi-Instance Scaling (`server/src/realtime/pubsub.ts`):** `RedisPubSubBus` (`ioredis`) distributes `ball`, `ball_commentary`, `chat_message`, `leaderboard_update`, and `match_reset` events across backend instances, falling back to `InMemoryBus` when Redis is unavailable.
 
-## 4. Authentication & Authorization
+## 5. Predictions & Moderated Fan Chat
 
-- **Password Hashing:** `bcrypt` with 12 salt rounds (`server/src/services/auth.service.ts`).
-- **Token Issuance:** Signed JWT (`jsonwebtoken`) containing `sub`, `email`, `role`, and `name`.
-- **Middleware:**
-  - `authenticate`: Extracts and verifies `Authorization: Bearer <token>`, attaches `req.user`.
-  - `requireRole(...roles)`: Enforces server-side role checks (`fan` vs `admin`), returning HTTP `403` when unauthorized.
-- **Client State:** Zustand store (`client/src/store/auth.store.ts`) persists the token and re-hydrates/verifies the user via `GET /api/auth/me` on app boot.
+- **Predictions:** `submitPrediction` checks `legalBallsCount > (over - 1) * 6` inside `prisma.$transaction` and enforces `@@unique([matchId, userId, inningsNumber, overNumber])`. `settleOverPredictions` uses `updateMany(..., { where: { status: 'pending' } })` to prevent duplicate scoring (10 pts exact, 3 pts adjacent, 0 pts miss).
+- **Fan Chat:** `chatRateLimiter` enforces 5 messages per 10 seconds per user (`429`). `moderateMessage` runs deterministic abuse/spam checks plus optional Gemini moderation, returning `422` on rejection.
 
-## 5. Cricket Score Engine & Ball Simulator (Phase 2)
+## 6. AI Pipelines & Grounding
 
-- **Derived Scorecards:** `deriveInningsScorecard` (`server/src/engine/scorecard.ts`) computes totals, wickets, legal balls, overs (`0.1`..`0.5`..`1.0`), run rates, batting rows, and bowling rows deterministically from stored `Ball` records ordered by `seq`.
-- **Sequence & Concurrency Safety:** `recordDelivery` (`server/src/services/match.service.ts`) executes inside `prisma.$transaction`, enforces `@@unique([matchId, seq])`, and transitions innings/match status atomically.
-- **Autonomous Simulator:** `server/src/services/simulator.service.ts` ticks every 2.5 seconds for match `demo`, prevents overlapping ticks, and resets `demo` after match completion for continuous operation.
+- **Async Ball Commentary (`commentary.service.ts`):** Triggered via `setImmediate` after `broadcastBall` so AI latency never blocks live delivery. Updates `Ball.commentary` where `null` and emits `ball_commentary`.
+- **Grounded Ask the Match (`askMatch.service.ts`):** Classifies intent, calculates all numerical stats in backend TypeScript from PostgreSQL deliveries, optionally polishes with Gemini using fact-only prompts, and refuses unanswerable queries with `"I don't have enough match data to answer that accurately."`.
 
-## 6. Realtime WebSockets & Reconnection (Phase 3)
+## 7. Security, Scaling Limitations & Trade-offs
 
-- **Endpoint & Rooms:** Socket.IO listens on `/ws`, authenticates optional JWT tokens on handshake, and joins clients to `match:<matchId>`.
-- **Race-Free Replay/Live Handoff:** On connect with `since`, the server registers a `SocketSessionBuffer` in the room map *before* querying `getMatchBallsSince(matchId, since)`. Any live balls arriving during the DB query are buffered in memory, then missed DB balls are emitted in ascending `seq` order, followed by buffered live balls strictly greater than the last emitted `seq`.
-- **Multi-Instance Scaling:** `RealtimeServer` publishes `{ type: 'ball', seq, matchId, ball }` over `RedisPubSubBus` (`ioredis`) so multiple backend instances broadcast seamlessly to their local rooms (falling back to `InMemoryBus` if Redis is unavailable).
-- **Client Recovery:** `useMatchSocket` tracks `lastProcessedSeq` via `SequenceTracker`, reconnects with exponential backoff (`1s` → `16s`), and sends the latest `since` on every `reconnect_attempt`.
-
-## 7. Predictions, Leaderboard & Moderated Fan Chat (Phase 4)
-
-- **Prediction Locking & Settlement:** `submitPrediction` checks `legalBallsCount > (over - 1) * 6` inside `prisma.$transaction` and relies on `@@unique([matchId, userId, inningsNumber, overNumber])`. `settleOverPredictions` runs atomically on over/innings completion using `updateMany(..., { where: { status: 'pending' } })` to prevent duplicate scoring.
-- **Moderation & Rate Limiting:** `chatRateLimiter` enforces 5 messages per 10 seconds per user (`429`). `moderateMessage` runs deterministic abuse/spam pattern checks first, then optional Gemini classification (`GEMINI_API_KEY`), returning `422 Unprocessable Entity` on rejection.
+- **Security:** `bcrypt` (12 rounds), JWT bearer auth, server-side `requireRole('admin')`, Zod validation, Helmet headers, CORS origin restriction, and parameterized Prisma queries.
+- **Trade-offs:** Sliding-window chat rate limiting is in-memory per instance (suitable for single/sticky instances; for multi-instance strict global rate limits, move the window counter to Redis `INCR`/`EXPIRE`).
