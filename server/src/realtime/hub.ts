@@ -1,0 +1,22 @@
+import type { BallEvent } from '@krikbuzz/shared';
+import type { RealtimeServer } from './socketServer.js';
+
+let activeRealtimeServer: RealtimeServer | null = null;
+
+export function setRealtimeServer(server: RealtimeServer | null): void {
+  activeRealtimeServer = server;
+}
+
+export function getRealtimeServer(): RealtimeServer | null {
+  return activeRealtimeServer;
+}
+
+export async function broadcastBall(ball: BallEvent): Promise<void> {
+  if (!activeRealtimeServer) return;
+  await activeRealtimeServer.publishBall(ball);
+}
+
+export async function broadcastMatchReset(matchId: string): Promise<void> {
+  if (!activeRealtimeServer) return;
+  await activeRealtimeServer.publishMatchReset(matchId);
+}
