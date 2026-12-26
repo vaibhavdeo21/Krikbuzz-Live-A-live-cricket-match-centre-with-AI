@@ -46,3 +46,15 @@ export class NotFoundError extends AppError {
     super(404, 'NOT_FOUND', message);
   }
 }
+
+export class UnprocessableEntityError extends AppError {
+  constructor(message: string, details?: Record<string, string[]>) {
+    super(422, 'UNPROCESSABLE_ENTITY', message, details);
+  }
+}
+
+export class TooManyRequestsError extends AppError {
+  constructor(message = 'Rate limit exceeded. Please wait before trying again.') {
+    super(429, 'TOO_MANY_REQUESTS', message);
+  }
+}
