@@ -4,6 +4,7 @@ import type {
   ChatMessageRecord,
   LeaderboardEntry,
   SocketConnectionStatus,
+  WsBallCommentaryMessage,
   WsBallMessage,
   WsChatMessage,
   WsLeaderboardUpdateMessage,
@@ -46,6 +47,7 @@ interface UseMatchSocketOptions {
   onMatchReset?: () => void;
   onChatMessage?: (message: ChatMessageRecord) => void;
   onLeaderboardUpdate?: (leaderboard: LeaderboardEntry[]) => void;
+  onBallCommentary?: (payload: { seq: number; commentary: string }) => void;
 }
 
 export function useMatchSocket({
@@ -55,6 +57,7 @@ export function useMatchSocket({
   onMatchReset,
   onChatMessage,
   onLeaderboardUpdate,
+  onBallCommentary,
 }: UseMatchSocketOptions) {
   const token = useAuthStore((s) => s.token);
   const trackerRef = useRef(new SequenceTracker(initialSeq));
@@ -62,10 +65,12 @@ export function useMatchSocket({
   const onMatchResetRef = useRef(onMatchReset);
   const onChatRef = useRef(onChatMessage);
   const onLeaderboardRef = useRef(onLeaderboardUpdate);
+  const onCommentaryRef = useRef(onBallCommentary);
   onBallRef.current = onBall;
   onMatchResetRef.current = onMatchReset;
   onChatRef.current = onChatMessage;
   onLeaderboardRef.current = onLeaderboardUpdate;
+  onCommentaryRef.current = onBallCommentary;
 
   const [status, setStatus] = useState<SocketConnectionStatus>('connecting');
   const [lastSeq, setLastSeq] = useState<number>(initialSeq);
@@ -157,6 +162,11 @@ export function useMatchSocket({
     socket.on('leaderboard_update', (msg: WsLeaderboardUpdateMessage) => {
       if (!msg || msg.type !== 'leaderboard_update' || msg.matchId !== matchId) return;
       onLeaderboardRef.current?.(msg.leaderboard);
+    });
+
+    socket.on('ball_commentary', (msg: WsBallCommentaryMessage) => {
+      if (!msg || msg.type !== 'ball_commentary' || msg.matchId !== matchId) return;
+      onCommentaryRef.current?.({ seq: msg.seq, commentary: msg.commentary });
     });
 
     return () => {

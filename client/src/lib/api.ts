@@ -1,10 +1,14 @@
 import type {
+  AdminOverviewResponse,
+  AdminSimulateInput,
   ApiErrorResponse,
+  AskMatchResponse,
   AuthResponse,
   AuthUser,
   BallsResponse,
   ChatMessageRecord,
   CreatePredictionInput,
+  InningsSummaryReport,
   LeaderboardEntry,
   LoginInput,
   MatchDetail,
@@ -109,6 +113,30 @@ export const socialApi = {
       {
         method: 'POST',
         body: JSON.stringify({ text }),
+      }
+    ),
+};
+
+export const aiApi = {
+  askMatch: (matchId: string, question: string) =>
+    request<AskMatchResponse>(`/api/matches/${encodeURIComponent(matchId)}/ask`, {
+      method: 'POST',
+      body: JSON.stringify({ question }),
+    }),
+  getSummary: (matchId: string) =>
+    request<{ summaries: InningsSummaryReport[] }>(
+      `/api/matches/${encodeURIComponent(matchId)}/summary`
+    ),
+};
+
+export const adminApi = {
+  getOverview: () => request<AdminOverviewResponse>('/api/admin/overview'),
+  simulate: (matchId: string, action: AdminSimulateInput['action']) =>
+    request<{ ok: boolean; matchId: string; action: string; simulator: { isRunning: boolean; isTicking: boolean } }>(
+      `/api/matches/${encodeURIComponent(matchId)}/simulate`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ action }),
       }
     ),
 };
