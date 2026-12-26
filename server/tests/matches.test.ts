@@ -121,6 +121,10 @@ const { state, mockPrisma } = vi.hoisted(() => {
         if (state.balls.length === 0) return null;
         return [...state.balls].sort((a, b) => (b.seq as number) - (a.seq as number))[0];
       }),
+      findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
+        return state.balls.find((b) => b.id === where.id) ?? null;
+      }),
+      updateMany: vi.fn(async () => ({ count: 0 })),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
         const seq = data.seq as number;
         if (state.balls.some((b) => b.matchId === data.matchId && b.seq === seq)) {

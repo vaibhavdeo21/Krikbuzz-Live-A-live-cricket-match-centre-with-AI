@@ -40,7 +40,7 @@ export function classifyMatchQuestion(question: string): QuestionIntent {
   if (/\b(previous\s*over|last\s*over)\b/.test(q)) {
     return 'previous_over';
   }
-  if (/\b(boundar|fours|sixes)\b/.test(q)) {
+  if (/\b(boundar|four|six)/.test(q)) {
     return 'boundaries';
   }
   if (/\b(most\s*wickets|top\s*bowler|leading\s*wicket)\b/.test(q)) {
