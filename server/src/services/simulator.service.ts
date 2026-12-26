@@ -1,5 +1,6 @@
 import type { DeliveryOutcomeInput } from '../engine/scoring.js';
 import { logger } from '../lib/logger.js';
+import { broadcastBall, broadcastMatchReset } from '../realtime/hub.js';
 import {
   DEMO_MATCH_ID,
   ensureDemoMatch,
@@ -49,11 +50,13 @@ export async function runSimulatorTick(): Promise<void> {
     if (match.status === 'completed') {
       logger.info('Demo match completed; resetting for continuous loop');
       await resetDemoMatch();
+      await broadcastMatchReset(DEMO_MATCH_ID);
       return;
     }
 
     const outcome = generateRealisticDelivery();
     const { ball, matchCompleted } = await recordDelivery(DEMO_MATCH_ID, outcome);
+    await broadcastBall(ball);
 
     logger.debug('Simulator persisted ball', {
       matchId: DEMO_MATCH_ID,
