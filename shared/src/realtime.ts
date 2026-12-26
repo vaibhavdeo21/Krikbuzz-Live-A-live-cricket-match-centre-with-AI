@@ -1,4 +1,5 @@
 import type { BallEvent } from './match.js';
+import type { ChatMessageRecord, LeaderboardEntry } from './social.js';
 
 export interface WsBallMessage {
   type: 'ball';
@@ -19,7 +20,24 @@ export interface WsReplayCompleteMessage {
   replayedCount: number;
 }
 
-export type WsServerMessage = WsBallMessage | WsMatchResetMessage | WsReplayCompleteMessage;
+export interface WsChatMessage {
+  type: 'chat_message';
+  matchId: string;
+  message: ChatMessageRecord;
+}
+
+export interface WsLeaderboardUpdateMessage {
+  type: 'leaderboard_update';
+  matchId: string;
+  leaderboard: LeaderboardEntry[];
+}
+
+export type WsServerMessage =
+  | WsBallMessage
+  | WsMatchResetMessage
+  | WsReplayCompleteMessage
+  | WsChatMessage
+  | WsLeaderboardUpdateMessage;
 
 export type SocketConnectionStatus =
   | 'connecting'
