@@ -3,9 +3,13 @@ import type {
   AuthResponse,
   AuthUser,
   BallsResponse,
+  ChatMessageRecord,
+  CreatePredictionInput,
+  LeaderboardEntry,
   LoginInput,
   MatchDetail,
   MatchSummary,
+  PredictionRecord,
   SignupInput,
 } from '@krikbuzz/shared';
 
@@ -76,4 +80,35 @@ export const matchApi = {
   getById: (id: string) => request<{ match: MatchDetail }>(`/api/matches/${encodeURIComponent(id)}`),
   getBalls: (id: string, since = 0) =>
     request<BallsResponse>(`/api/matches/${encodeURIComponent(id)}/balls?since=${since}`),
+};
+
+export const socialApi = {
+  getPredictions: (matchId: string) =>
+    request<{ predictions: PredictionRecord[] }>(
+      `/api/matches/${encodeURIComponent(matchId)}/predictions`
+    ),
+  submitPrediction: (matchId: string, input: CreatePredictionInput) =>
+    request<{ prediction: PredictionRecord }>(
+      `/api/matches/${encodeURIComponent(matchId)}/predictions`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    ),
+  getLeaderboard: (matchId: string) =>
+    request<{ leaderboard: LeaderboardEntry[] }>(
+      `/api/matches/${encodeURIComponent(matchId)}/leaderboard`
+    ),
+  getChatMessages: (matchId: string) =>
+    request<{ messages: ChatMessageRecord[] }>(
+      `/api/matches/${encodeURIComponent(matchId)}/chat`
+    ),
+  postChatMessage: (matchId: string, text: string) =>
+    request<{ message: ChatMessageRecord }>(
+      `/api/matches/${encodeURIComponent(matchId)}/chat`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+      }
+    ),
 };

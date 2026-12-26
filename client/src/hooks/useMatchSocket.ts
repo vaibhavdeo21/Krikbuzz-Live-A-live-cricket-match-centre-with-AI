@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type {
   BallEvent,
+  ChatMessageRecord,
+  LeaderboardEntry,
   SocketConnectionStatus,
   WsBallMessage,
+  WsChatMessage,
+  WsLeaderboardUpdateMessage,
   WsMatchResetMessage,
   WsReplayCompleteMessage,
 } from '@krikbuzz/shared';
@@ -40,6 +44,8 @@ interface UseMatchSocketOptions {
   initialSeq?: number;
   onBall: (ball: BallEvent) => void;
   onMatchReset?: () => void;
+  onChatMessage?: (message: ChatMessageRecord) => void;
+  onLeaderboardUpdate?: (leaderboard: LeaderboardEntry[]) => void;
 }
 
 export function useMatchSocket({
@@ -47,13 +53,19 @@ export function useMatchSocket({
   initialSeq = 0,
   onBall,
   onMatchReset,
+  onChatMessage,
+  onLeaderboardUpdate,
 }: UseMatchSocketOptions) {
   const token = useAuthStore((s) => s.token);
   const trackerRef = useRef(new SequenceTracker(initialSeq));
   const onBallRef = useRef(onBall);
   const onMatchResetRef = useRef(onMatchReset);
+  const onChatRef = useRef(onChatMessage);
+  const onLeaderboardRef = useRef(onLeaderboardUpdate);
   onBallRef.current = onBall;
   onMatchResetRef.current = onMatchReset;
+  onChatRef.current = onChatMessage;
+  onLeaderboardRef.current = onLeaderboardUpdate;
 
   const [status, setStatus] = useState<SocketConnectionStatus>('connecting');
   const [lastSeq, setLastSeq] = useState<number>(initialSeq);
@@ -135,6 +147,16 @@ export function useMatchSocket({
       setLastSeq(0);
       setReplayedCount(0);
       onMatchResetRef.current?.();
+    });
+
+    socket.on('chat_message', (msg: WsChatMessage) => {
+      if (!msg || msg.type !== 'chat_message' || msg.matchId !== matchId) return;
+      onChatRef.current?.(msg.message);
+    });
+
+    socket.on('leaderboard_update', (msg: WsLeaderboardUpdateMessage) => {
+      if (!msg || msg.type !== 'leaderboard_update' || msg.matchId !== matchId) return;
+      onLeaderboardRef.current?.(msg.leaderboard);
     });
 
     return () => {
